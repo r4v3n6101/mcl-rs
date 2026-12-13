@@ -1,12 +1,7 @@
 use std::{borrow::Cow, sync::Arc};
 
 use url::Url;
-use yoke::{Yoke, Yokeable, erased::ErasedArcCart};
-
-use self::{
-    mojang::Sha1Hash,
-    other::{SharedZipArchive, ZipEntry},
-};
+use yoke::Yokeable;
 
 pub mod config;
 pub mod mojang;
@@ -14,63 +9,154 @@ pub mod other;
 
 mod imp;
 
-/// Something meaningful and physically existing like a JSON with data or file, or even an archive with files.
 pub trait Artifact {
-    type Config: for<'a> Yokeable<'a>;
+    type Params<'a>;
+    type Config<'a>;
 
-    fn provides(
-        &self,
-        config: Yoke<Self::Config, ErasedArcCart>,
-    ) -> impl Iterator<Item = Source<'_>> + '_;
+    fn provides<'a, 'p: 'a, 'c: 'a>(
+        &'a self,
+        params: Self::Params<'p>,
+        config: Self::Config<'c>,
+    ) -> impl Iterator<Item = ArtifactSpec<'a>> + 'a;
 }
 
+/// Description of artifact. Doesn't contain any data of it.
+/// It is like a recipe that you could use to build non-abstract artifact.
+///
+/// For example, you could materialize a file downloading it, make a directory or create a symlink.
 #[derive(Yokeable)]
-pub enum Source<'src> {
-    Remote {
-        url: Arc<Url>,
-        name: Cow<'src, str>,
-        kind: SourceKind<'src>,
-        hash: Option<Sha1Hash>,
-        size: Option<u64>,
-    },
-    Archive {
-        /// Entry attached to its archive.
-        entry: Yoke<ZipEntry<'static>, SharedZipArchive>,
-        /// Kind of archive.
-        kind: ArchiveKind,
-    },
+pub enum ArtifactSpec<'a> {
+    File(ArtifactFileSpec<'a>),
+    Directory { path: JvmPath<'a> },
+    Symlink { path: JvmPath<'a>, target: &'a str },
 }
 
+pub struct ArtifactFileSpec<'a> {
+    pub source: Source<'a>,
+    pub kind: ArtifactKind<'a>,
+}
+
+pub struct Source<'a> {
+    pub location: Location<'a>,
+    pub integrity: Integrity,
+}
+
+pub enum Location<'a> {
+    Remote(Arc<Url>),
+    Archive(other::ZipEntry<'a>),
+}
+
+/// NB: may be changed to enum just in case of zip entries validity
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Integrity {
+    pub hash: Option<mojang::Sha1Hash>,
+    pub size: Option<u64>,
+}
+
+/// The semantic kind of a file artifact.
+#[derive(Debug, Clone)]
 #[non_exhaustive]
-pub enum SourceKind<'src> {
+pub enum ArtifactKind<'a> {
     VersionManifest,
-    VersionInfo,
-    ClientJar,
-    ServerJar,
-    Library,
-    ZippedNatives {
-        classifier: Arc<str>,
-        exclude: &'src [&'src str],
-    },
-    AssetIndex,
-    Asset {
-        legacy: bool,
-    },
-    JvmInfo {
-        platform: &'src str,
-        jvm_mojang_name: &'src str,
-    },
-    JvmFile {
-        platform: Yoke<&'static str, ErasedArcCart>,
-        jvm_mojang_name: Yoke<&'static str, ErasedArcCart>,
-        executable: bool,
-        compressed: bool,
-    },
+    VersionInfo(VersionInfoParams<'a>),
+
+    AssetIndex(AssetIndexParams<'a>),
+    Asset(AssetParams<'a>),
+
+    ClientJar(ClientJarParams<'a>),
+    ServerJar(ServerJarParams<'a>),
+    LoggingConfig(LoggingConfigParams<'a>),
+
+    JarLibrary(JarLibraryParams<'a>),
+    NativesArchive(NativesArchiveParams<'a>),
+    NativeFile(NativeFileParams<'a>),
+
+    JvmManifest,
+    JvmInfo(JvmInfoParams<'a>),
+    JvmFile(JvmFileParams<'a>),
 }
 
-pub enum ArchiveKind {
-    Natives {
-        /// Classifier for unpacking natives into dir.
-        classifier: Arc<str>,
-    },
+#[derive(Debug, Clone, Copy)]
+pub struct VersionInfoParams<'a> {
+    pub id: &'a str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ClientJarParams<'a> {
+    pub version: &'a str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ServerJarParams<'a> {
+    pub version: &'a str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct JarLibraryParams<'a> {
+    pub lib: &'a mojang::Library<'a>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct LoggingConfigParams<'a> {
+    pub id: &'a str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct AssetIndexParams<'a> {
+    pub id: &'a str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct AssetParams<'a> {
+    pub index: &'a str,
+    pub name: &'a str,
+    pub layout: AssetLayout,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AssetLayout {
+    pub virtual_tree: bool,
+    pub map_to_resources: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct NativesArchiveParams<'a> {
+    pub lib: &'a mojang::Library<'a>,
+    pub classifier: &'a str,
+    pub version: &'a str,
+    pub platform: &'a str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct NativeFileParams<'a> {
+    pub version: &'a str,
+    pub platform: &'a str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct JvmInfoParams<'a> {
+    pub platform: &'a str,
+    pub component: &'a str,
+    pub release: &'a str,
+}
+
+#[derive(Debug, Clone)]
+pub struct JvmFileParams<'a> {
+    pub path: JvmPath<'a>,
+    pub executable: bool,
+    pub comression: Compression,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub enum Compression {
+    #[default]
+    Raw,
+    Lzma,
+}
+
+#[derive(Debug, Clone)]
+pub struct JvmPath<'a> {
+    pub platform: &'a str,
+    pub component: &'a str,
+    pub path: Cow<'a, str>,
 }

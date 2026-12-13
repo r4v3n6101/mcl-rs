@@ -2,44 +2,42 @@
   description = "API for building Minecraft launcher";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixpkgs-unstable";
-    flake-utils.url = "github:numtide/flake-utils";
-    naersk = {
-      url = "github:nix-community/naersk";
+    nixpkgs.url = "github:NixOS/nixpkgs/master";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
   outputs =
-    {
-      self,
-      nixpkgs,
-      flake-utils,
-      naersk,
-      ...
-    }:
-    flake-utils.lib.eachDefaultSystem (
-      system:
-      let
-        pkgs = import nixpkgs { inherit system; };
-        naersk' = pkgs.callPackage naersk { };
-      in
-      {
-        formatter = pkgs.nixpkgs-fmt;
-        packages.default = naersk'.buildPackage {
-          src = ./.;
-        };
-        devShells.default = pkgs.mkShell {
-          buildInputs = with pkgs; [
-            cargo
-            rustc
-            rustfmt
-            rust-analyzer
-            rustPackages.clippy
-          ];
+    { nixpkgs, rust-overlay, ... }:
+    let
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+        "aarch64-darwin"
+      ];
 
-          RUST_SRC_PATH = pkgs.rustPlatform.rustLibSrc;
-        };
-      }
-    );
+      forAllSystems = nixpkgs.lib.genAttrs systems;
+    in
+    {
+      devShells = forAllSystems (
+        system:
+        let
+          pkgs = import nixpkgs {
+            inherit system;
+            overlays = [ rust-overlay.overlays.default ];
+          };
+        in
+        {
+          default = pkgs.mkShell {
+            packages = [
+              (pkgs.rust-bin.stable.latest.default.override {
+                extensions = [ "rust-analyzer" ];
+              })
+            ];
+          };
+        }
+      );
+    };
 }

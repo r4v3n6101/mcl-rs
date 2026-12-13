@@ -5,15 +5,55 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_with::{OneOrMany, StringWithSeparator, formats::SpaceSeparator, serde_as};
 use url::Url;
+use yoke::Yokeable;
 
 pub use sha1_smol::Digest as Sha1Hash;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Yokeable, Debug, Clone, Serialize, Deserialize)]
 pub struct VersionManifest<'a> {
     #[serde(borrow)]
     pub latest: Latest<'a>,
     #[serde(borrow)]
     pub versions: Vec<Version<'a>>,
+}
+
+#[derive(Yokeable, Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionInfo<'a> {
+    #[serde(borrow)]
+    pub id: &'a str,
+    #[serde(rename = "type")]
+    pub version_kind: VersionKind,
+    #[serde(borrow)]
+    pub asset_index: AssetIndexResource<'a>,
+    pub downloads: Downloads,
+    #[serde(borrow)]
+    pub libraries: Vec<Library<'a>>,
+    #[serde(borrow)]
+    pub assets: &'a str,
+    #[serde(borrow)]
+    pub main_class: &'a str,
+    #[serde(borrow, flatten)]
+    pub arguments: Arguments<'a>,
+
+    pub minimum_launcher_version: u64,
+    pub release_time: DateTime<Utc>,
+    pub time: DateTime<Utc>,
+    #[serde(borrow)]
+    pub java_version: Option<JavaVersion<'a>>,
+    #[serde(borrow)]
+    pub logging: Option<Logging<'a>>,
+    pub compliance_level: Option<u64>,
+}
+
+#[derive(Yokeable, Debug, Clone, Serialize, Deserialize)]
+pub struct AssetIndex<'a> {
+    #[serde(default, rename = "virtual")]
+    pub virtual_tree: bool,
+    #[serde(default)]
+    pub map_to_resources: bool,
+    #[serde(borrow)]
+    pub objects: HashMap<&'a str, AssetMetadata>,
 }
 
 #[derive(Debug, Copy, Clone, Serialize, Deserialize)]
@@ -47,49 +87,12 @@ pub enum VersionKind {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct VersionInfo<'a> {
-    #[serde(borrow)]
-    pub id: &'a str,
-    #[serde(rename = "type")]
-    pub version_kind: VersionKind,
-    #[serde(borrow)]
-    pub asset_index: AssetIndexResource<'a>,
-    pub downloads: Downloads,
-    #[serde(borrow)]
-    pub libraries: Vec<Library<'a>>,
-    #[serde(borrow)]
-    pub assets: &'a str,
-    #[serde(borrow)]
-    pub main_class: &'a str,
-    #[serde(borrow, flatten)]
-    pub arguments: Arguments<'a>,
-
-    pub minimum_launcher_version: u64,
-    pub release_time: DateTime<Utc>,
-    pub time: DateTime<Utc>,
-    #[serde(borrow)]
-    pub java_version: Option<JavaVersion<'a>>,
-    #[serde(borrow)]
-    pub logging: Option<Logging<'a>>,
-    pub compliance_level: Option<u64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct AssetIndexResource<'a> {
     #[serde(flatten)]
     pub resource: Resource,
     #[serde(borrow)]
     pub id: &'a str,
     pub total_size: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AssetIndex<'a> {
-    #[serde(default)]
-    pub map_to_resources: bool,
-    #[serde(borrow)]
-    pub objects: HashMap<&'a str, AssetMetadata>,
 }
 
 #[derive(Debug, Copy, Clone, Serialize, Deserialize)]

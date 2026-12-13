@@ -1,19 +1,21 @@
 use std::{borrow::Cow, collections::HashMap};
 
 use url::Url;
-use yoke::Yokeable;
 
 use super::mojang::OsSelector;
 
-/// Configuration for resolving sub-artifacts from [`AssetIndex`].
-#[derive(Yokeable)]
+pub trait GlobalConfig<'a>:
+    Copy + Into<VersionInfoConfig<'a>> + Into<AssetIndexConfig<'a>> + Into<JvmInfoConfig> + Into<()>
+{
+}
+
+/// Assets from [`super::mojang::AssetIndex`].
 pub struct AssetIndexConfig<'cfg> {
     /// Base [`Url`] for downloading of assets.
     pub origin: &'cfg Url,
 }
 
-/// Configuration for resolving main data from the [`VersionInfo`].
-#[derive(Yokeable)]
+/// Main data from the [`super::mojang::VersionInfo`].
 pub struct VersionInfoConfig<'cfg> {
     /// Features for selecting sub-artifacts.
     /// Primarily helpful in libraries extracting.
@@ -22,9 +24,7 @@ pub struct VersionInfoConfig<'cfg> {
     pub os_selector: OsSelector,
 }
 
-#[derive(Yokeable)]
-pub struct JvmInfoConfig<'cfg> {
-    pub jvm_mojang_name: &'cfg str,
-    pub platform: &'cfg str,
+/// Whether compress JVM files or not
+pub struct JvmInfoConfig {
     pub prefer_compressed: bool,
 }

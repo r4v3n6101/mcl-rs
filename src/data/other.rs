@@ -1,58 +1,52 @@
-use std::{io::Cursor, ops::Deref, sync::Arc};
+use std::io::Cursor;
 
 use bytes::Bytes;
-use stable_deref_trait::StableDeref;
-use yoke::{CloneableCart, Yokeable};
+use yoke::Yokeable;
 use zip::{ZipArchive, result::ZipResult};
 
+#[derive(Yokeable, Debug, Clone, Copy)]
 pub struct JustFile;
 
-#[derive(Debug, Clone)]
+/// A resolved archive containing native libraries.
+#[derive(Yokeable, Debug)]
 pub struct ZippedNatives {
-    /// Archive loaded to memory (headers + data).
-    pub archive: SharedZipArchive,
-    /// Files that should not be extracted.
-    pub exclude: Vec<String>,
-    // Version of (usually it's version of the game).
-    pub classifier: Arc<str>,
+    archive: ZipArchive<Cursor<Bytes>>,
 }
 
-/// Cow-like for entries.
-/// It's [`Yokeable`] in order to being attached to [`ZipArchive`].
-#[derive(Yokeable, Debug, Clone)]
-pub struct ZipEntry<'a> {
-    pub name: &'a str,
-    // TODO: zip's fucked code can't provide me entry by immutable ref ://
-    // pub size: u64,
-    // pub compressed_size: u64,
-}
-
-#[derive(Debug, Clone)]
-pub struct SharedZipArchive(
-    /// Actually it's 2 Arc-s inside. For now.
-    ZipArchive<Cursor<Bytes>>,
-);
-
-impl SharedZipArchive {
+impl ZippedNatives {
     pub fn new(data: Bytes) -> ZipResult<Self> {
-        ZipArchive::new(Cursor::new(data)).map(Self)
+        Ok(Self {
+            archive: ZipArchive::new(Cursor::new(data))?,
+        })
     }
 
-    pub fn get_data(&self) -> Bytes {
-        self.0.clone().into_inner().into_inner()
-    }
-}
-
-impl Deref for SharedZipArchive {
-    type Target = ZipArchive<Cursor<Bytes>>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
+    pub fn entries(&self) -> impl Iterator<Item = ZipEntry<'_>> + '_ {
+        (0..self.archive.len()).map(|index| ZipEntry {
+            archive: &self.archive,
+            index,
+        })
     }
 }
 
-// Safety: it's shared
-unsafe impl CloneableCart for SharedZipArchive {}
+/// A reference to an entry within a ZIP archive.
+#[derive(Debug, Clone, Copy)]
+pub struct ZipEntry<'a> {
+    archive: &'a ZipArchive<Cursor<Bytes>>,
+    index: usize,
+}
 
-// Safety: it's shared
-unsafe impl StableDeref for SharedZipArchive {}
+impl<'a> ZipEntry<'a> {
+    pub fn name(&self) -> &'a str {
+        self.archive
+            .name_for_index(self.index)
+            .expect("validated ZIP entry")
+    }
+
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    pub fn reader(&self) -> ZipArchive<Cursor<Bytes>> {
+        ZipArchive::clone(self.archive)
+    }
+}
