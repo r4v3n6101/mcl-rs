@@ -1,6 +1,5 @@
 use std::io::Cursor;
 
-use bytes::Bytes;
 use yoke::Yokeable;
 use zip::{ZipArchive, result::ZipResult};
 
@@ -9,34 +8,34 @@ pub struct JustFile;
 
 /// A resolved archive containing native libraries.
 #[derive(Yokeable, Debug)]
-pub struct ZippedNatives {
-    archive: ZipArchive<Cursor<Bytes>>,
+pub struct ZippedNatives<'a> {
+    archive: ZipArchive<Cursor<&'a [u8]>>,
 }
 
-impl ZippedNatives {
-    pub fn new(data: Bytes) -> ZipResult<Self> {
+impl<'a> ZippedNatives<'a> {
+    pub fn new(data: &'a [u8]) -> ZipResult<Self> {
         Ok(Self {
             archive: ZipArchive::new(Cursor::new(data))?,
         })
     }
 
-    pub fn entries(&self) -> impl Iterator<Item = ZipEntry<'_>> + '_ {
+    pub fn entries(&'a self) -> impl Iterator<Item = ZipEntry<'a>> + 'a {
         (0..self.archive.len()).map(|index| ZipEntry {
-            archive: &self.archive,
+            archive: self.archive.clone(),
             index,
         })
     }
 }
 
 /// A reference to an entry within a ZIP archive.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ZipEntry<'a> {
-    archive: &'a ZipArchive<Cursor<Bytes>>,
+    archive: ZipArchive<Cursor<&'a [u8]>>,
     index: usize,
 }
 
 impl<'a> ZipEntry<'a> {
-    pub fn name(&self) -> &'a str {
+    pub fn name(&'a self) -> &'a str {
         self.archive
             .name_for_index(self.index)
             .expect("validated ZIP entry")
@@ -46,7 +45,7 @@ impl<'a> ZipEntry<'a> {
         self.index
     }
 
-    pub fn reader(&self) -> ZipArchive<Cursor<Bytes>> {
-        ZipArchive::clone(self.archive)
+    pub fn reader(&self) -> ZipArchive<Cursor<&'a [u8]>> {
+        self.archive.clone()
     }
 }

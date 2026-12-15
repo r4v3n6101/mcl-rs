@@ -15,7 +15,7 @@ pub trait Artifact {
 
     fn provides<'a, 'p: 'a, 'c: 'a>(
         &'a self,
-        params: Self::Params<'p>,
+        params: &'p Self::Params<'p>,
         config: Self::Config<'c>,
     ) -> impl Iterator<Item = ArtifactSpec<'a>> + 'a;
 }
@@ -47,17 +47,19 @@ pub enum Location<'a> {
 }
 
 /// NB: may be changed to enum just in case of zip entries validity
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Default, Clone, Copy)]
 pub struct Integrity {
     pub hash: Option<mojang::Sha1Hash>,
     pub size: Option<u64>,
 }
 
 /// The semantic kind of a file artifact.
+///
+/// FIXME: enum variants will collapse code easily
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum ArtifactKind<'a> {
-    VersionManifest,
+    VersionManifest(VersionManifestParams),
     VersionInfo(VersionInfoParams<'a>),
 
     AssetIndex(AssetIndexParams<'a>),
@@ -71,10 +73,13 @@ pub enum ArtifactKind<'a> {
     NativesArchive(NativesArchiveParams<'a>),
     NativeFile(NativeFileParams<'a>),
 
-    JvmManifest,
+    JvmManifest(JvmManifestParams),
     JvmInfo(JvmInfoParams<'a>),
     JvmFile(JvmFileParams<'a>),
 }
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct VersionManifestParams;
 
 #[derive(Debug, Clone, Copy)]
 pub struct VersionInfoParams<'a> {
@@ -110,10 +115,11 @@ pub struct AssetIndexParams<'a> {
 pub struct AssetParams<'a> {
     pub index: &'a str,
     pub name: &'a str,
+    pub hash: mojang::Sha1Hash,
     pub layout: AssetLayout,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Default, Clone, Copy)]
 pub struct AssetLayout {
     pub virtual_tree: bool,
     pub map_to_resources: bool,
@@ -131,7 +137,11 @@ pub struct NativesArchiveParams<'a> {
 pub struct NativeFileParams<'a> {
     pub version: &'a str,
     pub platform: &'a str,
+    pub path: &'a str,
 }
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct JvmManifestParams;
 
 #[derive(Debug, Clone, Copy)]
 pub struct JvmInfoParams<'a> {
@@ -147,7 +157,7 @@ pub struct JvmFileParams<'a> {
     pub comression: Compression,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Default, Clone, Copy)]
 pub enum Compression {
     #[default]
     Raw,

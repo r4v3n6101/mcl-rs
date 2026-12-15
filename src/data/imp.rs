@@ -5,8 +5,8 @@ use crate::util;
 use super::{
     Artifact, ArtifactFileSpec, ArtifactKind, ArtifactSpec, AssetIndexParams, AssetLayout,
     AssetParams, ClientJarParams, Compression, Integrity, JarLibraryParams, JvmFileParams,
-    JvmInfoParams, JvmPath, Location, NativeFileParams, NativesArchiveParams, ServerJarParams,
-    Source, VersionInfoParams,
+    JvmInfoParams, JvmManifestParams, JvmPath, Location, NativeFileParams, NativesArchiveParams,
+    ServerJarParams, Source, VersionInfoParams, VersionManifestParams,
     config::{AssetIndexConfig, JvmInfoConfig, VersionInfoConfig},
     mojang::{
         AssetIndex, AssetMetadata, JvmContent, JvmInfo, JvmManifest, JvmPlatform, JvmResource,
@@ -21,20 +21,20 @@ impl Artifact for JustFile {
 
     fn provides<'a, 'p: 'a, 'c: 'a>(
         &'a self,
-        _: Self::Params<'p>,
+        _: &'p Self::Params<'p>,
         _: Self::Config<'c>,
     ) -> impl Iterator<Item = ArtifactSpec<'a>> + 'a {
         iter::empty()
     }
 }
 
-impl Artifact for ZippedNatives {
+impl Artifact for ZippedNatives<'_> {
     type Params<'a> = NativesArchiveParams<'a>;
     type Config<'a> = ();
 
     fn provides<'a, 'p: 'a, 'c: 'a>(
         &'a self,
-        params: Self::Params<'p>,
+        params: &'p Self::Params<'p>,
         _: Self::Config<'c>,
     ) -> impl Iterator<Item = ArtifactSpec<'a>> + 'a {
         self.entries().filter_map(move |entry| {
@@ -60,6 +60,7 @@ impl Artifact for ZippedNatives {
                 kind: ArtifactKind::NativeFile(NativeFileParams {
                     version: params.version,
                     platform: params.platform,
+                    path: todo!(),
                 }),
             }))
         })
@@ -67,12 +68,12 @@ impl Artifact for ZippedNatives {
 }
 
 impl Artifact for VersionManifest<'_> {
-    type Params<'a> = ();
+    type Params<'a> = VersionManifestParams;
     type Config<'a> = ();
 
     fn provides<'a, 'p: 'a, 'c: 'a>(
         &'a self,
-        _: Self::Params<'p>,
+        _: &'p Self::Params<'p>,
         _: Self::Config<'c>,
     ) -> impl Iterator<Item = ArtifactSpec<'a>> + 'a {
         self.versions.iter().map(|version| {
@@ -81,7 +82,7 @@ impl Artifact for VersionManifest<'_> {
                     location: Location::Remote(Arc::clone(&version.url)),
                     integrity: Integrity::default(),
                 },
-                kind: ArtifactKind::VersionManifest,
+                kind: ArtifactKind::VersionInfo(VersionInfoParams { id: version.id }),
             })
         })
     }
@@ -93,7 +94,7 @@ impl Artifact for AssetIndex<'_> {
 
     fn provides<'a, 'p: 'a, 'c: 'a>(
         &'a self,
-        params: Self::Params<'p>,
+        params: &'p Self::Params<'p>,
         config: Self::Config<'c>,
     ) -> impl Iterator<Item = ArtifactSpec<'a>> + 'a {
         self.objects
@@ -120,6 +121,7 @@ impl Artifact for AssetIndex<'_> {
                     kind: ArtifactKind::Asset(AssetParams {
                         index: params.id,
                         name: path,
+                        hash: *hash,
                         layout: AssetLayout {
                             virtual_tree: self.virtual_tree,
                             map_to_resources: self.map_to_resources,
@@ -136,7 +138,7 @@ impl Artifact for VersionInfo<'_> {
 
     fn provides<'a, 'p: 'a, 'c: 'a>(
         &'a self,
-        params: Self::Params<'p>,
+        params: &'p Self::Params<'p>,
         config: Self::Config<'c>,
     ) -> impl Iterator<Item = ArtifactSpec<'a>> + 'a {
         debug_assert_eq!(params.id, self.id);
@@ -282,12 +284,12 @@ impl Artifact for VersionInfo<'_> {
 }
 
 impl Artifact for JvmManifest<'_> {
-    type Params<'a> = ();
+    type Params<'a> = JvmManifestParams;
     type Config<'a> = ();
 
     fn provides<'a, 'p: 'a, 'c: 'a>(
         &'a self,
-        _: Self::Params<'p>,
+        _: &'p Self::Params<'p>,
         _: Self::Config<'c>,
     ) -> impl Iterator<Item = ArtifactSpec<'a>> + 'a {
         self.platforms
@@ -327,7 +329,7 @@ impl Artifact for JvmInfo<'_> {
 
     fn provides<'a, 'p: 'a, 'c: 'a>(
         &'a self,
-        params: Self::Params<'p>,
+        params: &'p Self::Params<'p>,
         config: Self::Config<'c>,
     ) -> impl Iterator<Item = ArtifactSpec<'a>> + 'a {
         self.content.iter().map(move |(&path, content)| {
