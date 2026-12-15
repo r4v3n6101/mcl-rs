@@ -5,11 +5,10 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_with::{OneOrMany, StringWithSeparator, formats::SpaceSeparator, serde_as};
 use url::Url;
-use yoke::Yokeable;
 
-pub use sha1_smol::Digest as Sha1Hash;
+use crate::Sha1Hash;
 
-#[derive(Yokeable, Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VersionManifest<'a> {
     #[serde(borrow)]
     pub latest: Latest<'a>,
@@ -17,7 +16,7 @@ pub struct VersionManifest<'a> {
     pub versions: Vec<Version<'a>>,
 }
 
-#[derive(Yokeable, Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VersionInfo<'a> {
     #[serde(borrow)]
@@ -46,7 +45,7 @@ pub struct VersionInfo<'a> {
     pub compliance_level: Option<u64>,
 }
 
-#[derive(Yokeable, Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AssetIndex<'a> {
     #[serde(default, rename = "virtual")]
     pub virtual_tree: bool,

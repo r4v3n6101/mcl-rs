@@ -2,7 +2,7 @@ use std::{borrow::Cow, collections::HashMap};
 
 use url::Url;
 
-use super::mojang::OsSelector;
+use super::data::OsSelector;
 
 pub trait GlobalConfig<'a>:
     Copy + Into<VersionInfoConfig<'a>> + Into<AssetIndexConfig<'a>> + Into<JvmInfoConfig> + Into<()>

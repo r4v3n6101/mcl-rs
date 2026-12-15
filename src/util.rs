@@ -84,9 +84,9 @@ pub fn substitute_params<'a>(template: &'a str, params: &HashMap<&str, &str>) ->
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     use std::{borrow::Cow, collections::HashMap};
+
+    use super::*;
 
     #[test]
     fn test_valid_library_path() {
