@@ -325,10 +325,9 @@ impl Rules<'_> {
         params: &HashMap<Cow<'static, str>, bool>,
         os_selector: OsSelector,
     ) -> bool {
-        !self
-            .0
+        self.0
             .iter()
-            .any(|rule| !rule.is_allowed(params, os_selector))
+            .all(|rule| rule.is_allowed(params, os_selector))
     }
 }
 
@@ -379,7 +378,7 @@ impl Rule<'_> {
         }
 
         for (k, v) in &self.features {
-            if params.get(&Cow::Borrowed(*k)).unwrap_or(&false) != v {
+            if params.get(*k).unwrap_or(&false) != v {
                 return self.action.invert();
             }
         }

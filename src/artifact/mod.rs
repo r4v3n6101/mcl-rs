@@ -10,9 +10,12 @@ use crate::Sha1Hash;
 
 pub mod config;
 pub mod data;
+pub mod kind;
 pub mod params;
 pub mod resolver;
 pub mod walk;
+
+mod imp;
 
 pub type DecodeResult<T> = Result<T, DecodeError>;
 
@@ -25,29 +28,42 @@ pub enum DecodeError {
     Zip(#[from] ZipError),
 }
 
-pub trait Decode<'a>: Sized {
-    fn decode(bytes: &'a [u8]) -> Result<Self, DecodeError>;
+pub trait Decode<'b>: Sized {
+    fn decode(bytes: &'b [u8]) -> DecodeResult<Self>;
 }
 
-pub trait Artifact<'a, P> {
-    type Config;
-    type Dependency;
+pub trait Artifact: 'static {
+    type Output<'b>: Decode<'b>;
+    type Params<'p>;
+    type Config<'a>;
+    type Dependency<'a>;
 
-    fn provides(
-        &'a self,
-        params: &'a P,
-        config: Self::Config,
-    ) -> impl Iterator<Item = Self::Dependency> + 'a;
+    fn provides<'a>(
+        body: &'a Self::Output<'_>,
+        params: &'a Self::Params<'_>,
+        config: Self::Config<'a>,
+    ) -> impl Iterator<Item = Self::Dependency<'a>> + 'a;
 }
 
-pub trait FileParams<'p>: Sized + 'p {
-    type Body<'b>: for<'a> Artifact<'a, Self> + Decode<'b>;
-    const WITNESS: FileParamsWitness<'p, Self>;
+pub trait PlainFile: 'static {
+    type Params<'p>;
 }
 
-pub struct FileSpec<'a, P> {
+pub struct FileSpec<'a, K: Artifact> {
     pub source: Source<'a>,
-    pub params: P,
+    pub params: K::Params<'a>,
+}
+
+impl<'a, K: Artifact> FileSpec<'a, K> {
+    #[inline]
+    pub fn try_as<Q: Artifact>(&self) -> Option<&FileSpec<'a, Q>> {
+        typewit::type_fn! {
+            struct AsSpec<'a>;
+            impl<T: Artifact> T => FileSpec<'a, T>
+        }
+
+        TypeEq::<K, Q>::with_any().map(|kwit| kwit.project::<AsSpec<'a>>().in_ref().to_right(self))
+    }
 }
 
 pub struct Source<'a> {
@@ -68,16 +84,16 @@ pub struct Integrity {
 }
 
 pub enum VersionInfoFileSpec<'a> {
-    AssetIndex(FileSpec<'a, params::AssetIndexParams<'a>>),
-    ClientJar(FileSpec<'a, params::ClientJarParams<'a>>),
-    ServerJar(FileSpec<'a, params::ServerJarParams<'a>>),
-    LoggingConfig(FileSpec<'a, params::LoggingConfigParams<'a>>),
-    JarLibrary(FileSpec<'a, params::JarLibraryParams<'a>>),
-    NativeLibrary(FileSpec<'a, params::NativesLibraryParams<'a>>),
+    AssetIndex(FileSpec<'a, kind::AssetIndexKind>),
+    ClientJar(FileSpec<'a, kind::ClientJarKind>),
+    ServerJar(FileSpec<'a, kind::ServerJarKind>),
+    LoggingConfig(FileSpec<'a, kind::LoggingConfigKind>),
+    JarLibrary(FileSpec<'a, kind::JarLibraryKind>),
+    NativeLibrary(FileSpec<'a, kind::NativesLibraryKind>),
 }
 
 pub enum JvmArtifactSpec<'a> {
-    File(FileSpec<'a, params::JvmFileParams<'a>>),
+    File(FileSpec<'a, kind::JvmFileKind>),
     Directory {
         path: data::JvmPath<'a>,
     },
@@ -85,24 +101,4 @@ pub enum JvmArtifactSpec<'a> {
         path: data::JvmPath<'a>,
         target: &'a str,
     },
-}
-
-pub enum FileParamsWitness<'a, P> {
-    VersionManifest(TypeEq<P, params::VersionManifestParams>),
-    VersionInfo(TypeEq<P, params::VersionInfoParams<'a>>),
-
-    AssetIndex(TypeEq<P, params::AssetIndexParams<'a>>),
-    Asset(TypeEq<P, params::AssetParams<'a>>),
-
-    ClientJar(TypeEq<P, params::ClientJarParams<'a>>),
-    ServerJar(TypeEq<P, params::ServerJarParams<'a>>),
-    LoggingConfig(TypeEq<P, params::LoggingConfigParams<'a>>),
-
-    JarLibrary(TypeEq<P, params::JarLibraryParams<'a>>),
-    NativesArchive(TypeEq<P, params::NativesLibraryParams<'a>>),
-    NativeFile(TypeEq<P, params::NativeFileParams<'a>>),
-
-    JvmManifest(TypeEq<P, params::JvmManifestParams>),
-    JvmInfo(TypeEq<P, params::JvmInfoParams<'a>>),
-    JvmFile(TypeEq<P, params::JvmFileParams<'a>>),
 }

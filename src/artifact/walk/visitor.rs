@@ -1,14 +1,14 @@
 use super::{
-    super::{FileParams, FileSpec, data::JvmPath},
+    super::{Artifact, FileSpec, data::JvmPath},
     View,
 };
 
 pub trait Visitor {
-    fn knock<'p, P: FileParams<'p>>(&mut self, _spec: &FileSpec<'p, P>) -> bool {
+    fn knock<K: Artifact>(&mut self, _spec: &FileSpec<'_, K>) -> bool {
         true
     }
 
-    fn visit<'p, P: FileParams<'p>>(&mut self, view: &View<'_, 'p, P>) -> Decision;
+    fn visit<K: Artifact>(&mut self, view: &View<'_, '_, K>) -> Decision;
 
     fn directory(&mut self, _path: &JvmPath<'_>) {}
 

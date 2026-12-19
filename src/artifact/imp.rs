@@ -1,75 +1,109 @@
 use std::{borrow::Cow, iter, sync::Arc};
 
 use serde::Deserialize;
-use typewit::TypeEq;
 
 use crate::util;
 
 use super::{
-    super::{
-        Artifact, Decode, DecodeError, FileParams, FileParamsWitness, FileSpec, Integrity,
-        JvmArtifactSpec, Location, Source, VersionInfoFileSpec,
-        config::{AssetIndexConfig, JvmInfoConfig, VersionInfoConfig},
-        params::{
-            AssetIndexParams, AssetLayout, AssetParams, ClientJarParams, Compression,
-            JarLibraryParams, JvmFileParams, JvmInfoParams, JvmManifestParams, LoggingConfigParams,
-            NativeFileParams, NativesLibraryParams, ServerJarParams, VersionInfoParams,
-            VersionManifestParams,
-        },
+    Artifact, Decode, DecodeError, DecodeResult, FileSpec, Integrity, JvmArtifactSpec, Location,
+    PlainFile, Source, VersionInfoFileSpec,
+    config::{AssetIndexConfig, JvmInfoConfig, VersionInfoConfig},
+    data::{
+        AssetIndex, AssetMetadata, JustFile, JvmContent, JvmInfo, JvmManifest, JvmPath,
+        JvmPlatform, JvmResource, LibraryResource, NativesLibrary, OsSelector, Resource,
+        VersionInfo, VersionManifest,
     },
-    AssetIndex, AssetMetadata, JustFile, JvmContent, JvmInfo, JvmManifest, JvmPath, JvmPlatform,
-    JvmResource, LibraryResource, NativesLibrary, OsSelector, Resource, VersionInfo,
-    VersionManifest,
+    kind::{
+        AssetIndexKind, AssetKind, ClientJarKind, JarLibraryKind, JvmFileKind, JvmInfoKind,
+        JvmManifestKind, LoggingConfigKind, NativeFileKind, NativesLibraryKind, ServerJarKind,
+        VersionInfoKind, VersionManifestKind,
+    },
+    params::{
+        AssetIndexParams, AssetLayout, AssetParams, ClientJarParams, Compression, JarLibraryParams,
+        JvmFileParams, JvmInfoParams, JvmManifestParams, LoggingConfigParams, NativeFileParams,
+        NativesLibraryParams, ServerJarParams, VersionInfoParams, VersionManifestParams,
+    },
 };
 
-impl<'a> Decode<'a> for JustFile {
-    fn decode(_: &'a [u8]) -> Result<Self, DecodeError> {
+impl Decode<'_> for JustFile {
+    fn decode(_: &[u8]) -> DecodeResult<Self> {
         Ok(JustFile)
     }
 }
 
-impl<'a, S> Decode<'a> for S
+impl<'b, S> Decode<'b> for S
 where
-    S: Deserialize<'a>,
+    S: Deserialize<'b>,
 {
-    fn decode(bytes: &'a [u8]) -> Result<Self, DecodeError> {
+    fn decode(bytes: &'b [u8]) -> DecodeResult<Self> {
         serde_json::from_slice(bytes).map_err(DecodeError::Json)
     }
 }
 
-impl<'a> Decode<'a> for NativesLibrary<'a> {
-    fn decode(bytes: &'a [u8]) -> Result<Self, DecodeError> {
+impl<'b> Decode<'b> for NativesLibrary<'b> {
+    fn decode(bytes: &'b [u8]) -> DecodeResult<Self> {
         Self::new(bytes).map_err(DecodeError::Zip)
     }
 }
 
-impl<'a, P> Artifact<'a, P> for JustFile {
-    type Config = ();
-    type Dependency = !;
+impl PlainFile for AssetKind {
+    type Params<'p> = AssetParams<'p>;
+}
 
-    fn provides(
-        &'a self,
-        _: &'a P,
-        _: Self::Config,
-    ) -> impl Iterator<Item = Self::Dependency> + 'a {
+impl PlainFile for ClientJarKind {
+    type Params<'p> = ClientJarParams<'p>;
+}
+
+impl PlainFile for ServerJarKind {
+    type Params<'p> = ServerJarParams<'p>;
+}
+
+impl PlainFile for LoggingConfigKind {
+    type Params<'p> = LoggingConfigParams<'p>;
+}
+
+impl PlainFile for JarLibraryKind {
+    type Params<'p> = JarLibraryParams<'p>;
+}
+
+impl PlainFile for NativeFileKind {
+    type Params<'p> = NativeFileParams<'p>;
+}
+
+impl PlainFile for JvmFileKind {
+    type Params<'p> = JvmFileParams<'p>;
+}
+
+impl<K: PlainFile> Artifact for K {
+    type Params<'p> = K::Params<'p>;
+    type Output<'b> = JustFile;
+    type Config<'a> = ();
+    type Dependency<'a> = !;
+
+    fn provides<'a>(
+        _: &'a Self::Output<'_>,
+        _: &'a Self::Params<'_>,
+        _: Self::Config<'a>,
+    ) -> impl Iterator<Item = Self::Dependency<'a>> + 'a {
         iter::empty()
     }
 }
 
-impl<'a> Artifact<'a, NativesLibraryParams<'_>> for NativesLibrary<'_> {
-    type Config = ();
-    type Dependency = FileSpec<'a, NativeFileParams<'a>>;
+impl Artifact for NativesLibraryKind {
+    type Params<'p> = NativesLibraryParams<'p>;
+    type Output<'b> = NativesLibrary<'b>;
+    type Config<'a> = ();
+    type Dependency<'a> = FileSpec<'a, NativeFileKind>;
 
-    fn provides(
-        &'a self,
-        params: &'a NativesLibraryParams<'_>,
-        _: Self::Config,
-    ) -> impl Iterator<Item = Self::Dependency> + 'a {
-        self.entries().filter_map(move |entry| {
+    fn provides<'a>(
+        body: &'a Self::Output<'_>,
+        params: &'a Self::Params<'_>,
+        _: Self::Config<'a>,
+    ) -> impl Iterator<Item = Self::Dependency<'a>> + 'a {
+        body.entries().filter_map(move |entry| {
             let name = entry.name();
 
-            if name.ends_with('/')
-                || name.ends_with('\\')
+            if name.ends_with(['/', '\\'])
                 || params
                     .lib
                     .extract
@@ -95,16 +129,18 @@ impl<'a> Artifact<'a, NativesLibraryParams<'_>> for NativesLibrary<'_> {
     }
 }
 
-impl<'a> Artifact<'a, VersionManifestParams> for VersionManifest<'_> {
-    type Config = ();
-    type Dependency = FileSpec<'a, VersionInfoParams<'a>>;
+impl Artifact for VersionManifestKind {
+    type Params<'p> = VersionManifestParams;
+    type Output<'b> = VersionManifest<'b>;
+    type Config<'a> = ();
+    type Dependency<'a> = FileSpec<'a, VersionInfoKind>;
 
-    fn provides(
-        &'a self,
-        _: &'a VersionManifestParams,
-        _: Self::Config,
-    ) -> impl Iterator<Item = Self::Dependency> + 'a {
-        self.versions.iter().map(|version| FileSpec {
+    fn provides<'a>(
+        body: &'a Self::Output<'_>,
+        _: &'a Self::Params<'_>,
+        _: Self::Config<'a>,
+    ) -> impl Iterator<Item = Self::Dependency<'a>> + 'a {
+        body.versions.iter().map(|version| FileSpec {
             source: Source {
                 location: Location::Remote(Arc::clone(&version.url)),
                 integrity: Integrity::default(),
@@ -114,16 +150,18 @@ impl<'a> Artifact<'a, VersionManifestParams> for VersionManifest<'_> {
     }
 }
 
-impl<'a> Artifact<'a, AssetIndexParams<'_>> for AssetIndex<'_> {
-    type Config = AssetIndexConfig<'a>;
-    type Dependency = FileSpec<'a, AssetParams<'a>>;
+impl Artifact for AssetIndexKind {
+    type Params<'p> = AssetIndexParams<'p>;
+    type Output<'b> = AssetIndex<'b>;
+    type Config<'a> = AssetIndexConfig<'a>;
+    type Dependency<'a> = FileSpec<'a, AssetKind>;
 
-    fn provides(
-        &'a self,
-        params: &'a AssetIndexParams<'_>,
-        config: Self::Config,
-    ) -> impl Iterator<Item = Self::Dependency> + 'a {
-        self.objects
+    fn provides<'a>(
+        body: &'a Self::Output<'_>,
+        params: &'a Self::Params<'_>,
+        config: Self::Config<'a>,
+    ) -> impl Iterator<Item = Self::Dependency<'a>> + 'a {
+        body.objects
             .iter()
             .map(move |(path, AssetMetadata { hash, size })| {
                 let hash_path = {
@@ -149,8 +187,8 @@ impl<'a> Artifact<'a, AssetIndexParams<'_>> for AssetIndex<'_> {
                         name: path,
                         hash: *hash,
                         layout: AssetLayout {
-                            virtual_tree: self.virtual_tree,
-                            map_to_resources: self.map_to_resources,
+                            virtual_tree: body.virtual_tree,
+                            map_to_resources: body.map_to_resources,
                         },
                     },
                 }
@@ -158,42 +196,44 @@ impl<'a> Artifact<'a, AssetIndexParams<'_>> for AssetIndex<'_> {
     }
 }
 
-impl<'a> Artifact<'a, VersionInfoParams<'_>> for VersionInfo<'_> {
-    type Config = VersionInfoConfig<'a>;
-    type Dependency = VersionInfoFileSpec<'a>;
+impl Artifact for VersionInfoKind {
+    type Params<'p> = VersionInfoParams<'p>;
+    type Output<'b> = VersionInfo<'b>;
+    type Config<'a> = VersionInfoConfig<'a>;
+    type Dependency<'a> = VersionInfoFileSpec<'a>;
 
-    fn provides(
-        &'a self,
-        params: &'a VersionInfoParams<'_>,
-        config: Self::Config,
-    ) -> impl Iterator<Item = Self::Dependency> + 'a {
-        debug_assert_eq!(params.id, self.id);
+    fn provides<'a>(
+        body: &'a Self::Output<'_>,
+        params: &'a Self::Params<'_>,
+        config: Self::Config<'a>,
+    ) -> impl Iterator<Item = Self::Dependency<'a>> + 'a {
+        debug_assert_eq!(params.id, body.id);
 
         let asset_index = iter::once(VersionInfoFileSpec::AssetIndex(FileSpec {
             source: Source {
-                location: Location::Remote(Arc::clone(&self.asset_index.resource.url)),
+                location: Location::Remote(Arc::clone(&body.asset_index.resource.url)),
                 integrity: Integrity {
-                    hash: Some(self.asset_index.resource.hash),
-                    size: Some(self.asset_index.resource.size),
+                    hash: Some(body.asset_index.resource.hash),
+                    size: Some(body.asset_index.resource.size),
                 },
             },
             params: AssetIndexParams {
-                id: self.asset_index.id,
+                id: body.asset_index.id,
             },
         }));
 
         let client_jar = iter::once(VersionInfoFileSpec::ClientJar(FileSpec {
             source: Source {
-                location: Location::Remote(Arc::clone(&self.downloads.client.url)),
+                location: Location::Remote(Arc::clone(&body.downloads.client.url)),
                 integrity: Integrity {
-                    hash: Some(self.downloads.client.hash),
-                    size: Some(self.downloads.client.size),
+                    hash: Some(body.downloads.client.hash),
+                    size: Some(body.downloads.client.size),
                 },
             },
-            params: ClientJarParams { version: self.id },
+            params: ClientJarParams { version: body.id },
         }));
 
-        let server_jar = self
+        let server_jar = body
             .downloads
             .server
             .as_ref()
@@ -206,14 +246,14 @@ impl<'a> Artifact<'a, VersionInfoParams<'_>> for VersionInfo<'_> {
                             size: Some(*size),
                         },
                     },
-                    params: ServerJarParams { version: self.id },
+                    params: ServerJarParams { version: body.id },
                 })
             });
 
         let os_selector = config.os_selector;
         let features = config.params;
 
-        let libraries = self
+        let libraries = body
             .libraries
             .iter()
             .filter(move |lib| lib.rules.is_allowed(features, os_selector))
@@ -293,7 +333,7 @@ impl<'a> Artifact<'a, VersionInfoParams<'_>> for VersionInfo<'_> {
                                 params: NativesLibraryParams {
                                     lib,
                                     classifier,
-                                    version: self.id,
+                                    version: body.id,
                                     platform,
                                 },
                             }))
@@ -302,25 +342,25 @@ impl<'a> Artifact<'a, VersionInfoParams<'_>> for VersionInfo<'_> {
                 natives.chain(library)
             });
 
-        Box::new(
-            client_jar
-                .chain(server_jar)
-                .chain(asset_index)
-                .chain(libraries),
-        )
+        client_jar
+            .chain(server_jar)
+            .chain(asset_index)
+            .chain(libraries)
     }
 }
 
-impl<'a> Artifact<'a, JvmManifestParams> for JvmManifest<'_> {
-    type Config = ();
-    type Dependency = FileSpec<'a, JvmInfoParams<'a>>;
+impl Artifact for JvmManifestKind {
+    type Params<'p> = JvmManifestParams;
+    type Output<'b> = JvmManifest<'b>;
+    type Config<'a> = ();
+    type Dependency<'a> = FileSpec<'a, JvmInfoKind>;
 
-    fn provides(
-        &'a self,
-        _: &'a JvmManifestParams,
-        _: Self::Config,
-    ) -> impl Iterator<Item = Self::Dependency> + 'a {
-        self.platforms
+    fn provides<'a>(
+        body: &'a Self::Output<'_>,
+        _: &'a Self::Params<'_>,
+        _: Self::Config<'a>,
+    ) -> impl Iterator<Item = Self::Dependency<'a>> + 'a {
+        body.platforms
             .iter()
             .flat_map(|(&platform, JvmPlatform { resources })| {
                 resources.iter().flat_map(move |(&component, releases)| {
@@ -351,16 +391,18 @@ impl<'a> Artifact<'a, JvmManifestParams> for JvmManifest<'_> {
     }
 }
 
-impl<'a> Artifact<'a, JvmInfoParams<'_>> for JvmInfo<'_> {
-    type Config = JvmInfoConfig;
-    type Dependency = JvmArtifactSpec<'a>;
+impl Artifact for JvmInfoKind {
+    type Params<'p> = JvmInfoParams<'p>;
+    type Output<'b> = JvmInfo<'b>;
+    type Config<'a> = JvmInfoConfig;
+    type Dependency<'a> = JvmArtifactSpec<'a>;
 
-    fn provides(
-        &'a self,
-        params: &'a JvmInfoParams<'_>,
-        config: Self::Config,
-    ) -> impl Iterator<Item = Self::Dependency> + 'a {
-        self.content.iter().map(move |(&path, content)| {
+    fn provides<'a>(
+        body: &'a Self::Output<'_>,
+        params: &'a Self::Params<'_>,
+        config: Self::Config<'a>,
+    ) -> impl Iterator<Item = Self::Dependency<'a>> + 'a {
+        body.content.iter().map(move |(&path, content)| {
             let path = JvmPath {
                 platform: params.platform,
                 component: params.component,
@@ -399,69 +441,4 @@ impl<'a> Artifact<'a, JvmInfoParams<'_>> for JvmInfo<'_> {
             }
         })
     }
-}
-
-impl<'s> FileParams<'s> for VersionManifestParams {
-    type Body<'b> = VersionManifest<'b>;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::VersionManifest(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for VersionInfoParams<'s> {
-    type Body<'b> = VersionInfo<'b>;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::VersionInfo(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for AssetIndexParams<'s> {
-    type Body<'b> = AssetIndex<'b>;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::AssetIndex(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for AssetParams<'s> {
-    type Body<'b> = JustFile;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::Asset(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for ClientJarParams<'s> {
-    type Body<'b> = JustFile;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::ClientJar(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for ServerJarParams<'s> {
-    type Body<'b> = JustFile;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::ServerJar(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for LoggingConfigParams<'s> {
-    type Body<'b> = JustFile;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::LoggingConfig(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for JarLibraryParams<'s> {
-    type Body<'b> = JustFile;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::JarLibrary(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for NativesLibraryParams<'s> {
-    type Body<'b> = NativesLibrary<'b>;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::NativesArchive(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for NativeFileParams<'s> {
-    type Body<'b> = JustFile;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::NativeFile(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for JvmManifestParams {
-    type Body<'b> = JvmManifest<'b>;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::JvmManifest(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for JvmInfoParams<'s> {
-    type Body<'b> = JvmInfo<'b>;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::JvmInfo(TypeEq::NEW);
-}
-
-impl<'s> FileParams<'s> for JvmFileParams<'s> {
-    type Body<'b> = JustFile;
-    const WITNESS: FileParamsWitness<'s, Self> = FileParamsWitness::JvmFile(TypeEq::NEW);
 }

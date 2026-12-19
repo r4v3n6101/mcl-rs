@@ -3,8 +3,8 @@ use std::cell::OnceCell;
 use thiserror::Error;
 
 use super::{
-    Artifact, DecodeError, FileParams, FileSpec, JvmArtifactSpec, VersionInfoFileSpec,
-    config::GlobalConfig, resolver::Resolver,
+    Artifact, DecodeError, FileSpec, JvmArtifactSpec, VersionInfoFileSpec, config::GlobalConfig,
+    resolver::Resolver,
 };
 
 pub use view::View;
@@ -40,10 +40,10 @@ impl<G> Walk<G> for ! {
     }
 }
 
-impl<'p, P: FileParams<'p>, G> Walk<G> for FileSpec<'p, P>
+impl<K: Artifact, G> Walk<G> for FileSpec<'_, K>
 where
-    for<'a, 'b> P::Body<'b>: Artifact<'a, P, Dependency: Walk<G>>,
-    for<'a, 'b> &'a G: Into<<P::Body<'b> as Artifact<'a, P>>::Config>,
+    for<'a> K::Dependency<'a>: Walk<G>,
+    for<'a> &'a G: Into<K::Config<'a>>,
 {
     async fn walk<R: Resolver, V: Visitor>(&self, w: &mut Walker<'_, R, G, V>) -> WalkResult<R> {
         if !w.visitor.knock(self) {
@@ -52,10 +52,9 @@ where
 
         let bytes = w.resolver.resolve(self).await.map_err(WalkError::Resolve)?;
 
-        let artifact = {
+        let body = {
             let view = View {
-                params: &self.params,
-                source: &self.source,
+                spec: self,
                 bytes: bytes.as_ref(),
                 body: OnceCell::new(),
             };
@@ -67,7 +66,7 @@ where
             view.into_artifact().map_err(WalkError::Decode)?
         };
 
-        for child in artifact.provides(&self.params, w.config.into()) {
+        for child in K::provides(&body, &self.params, w.config.into()) {
             child.walk(w).await?;
         }
 

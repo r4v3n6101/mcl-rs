@@ -9,17 +9,17 @@ pub trait GlobalConfig<'a>:
 {
 }
 
-/// Assets from [`super::mojang::AssetIndex`].
-pub struct AssetIndexConfig<'cfg> {
+/// Assets from [`super::data::AssetIndex`].
+pub struct AssetIndexConfig<'c> {
     /// Base [`Url`] for downloading of assets.
-    pub origin: &'cfg Url,
+    pub origin: &'c Url,
 }
 
-/// Main data from the [`super::mojang::VersionInfo`].
-pub struct VersionInfoConfig<'cfg> {
+/// Main data from [`super::data::VersionInfo`].
+pub struct VersionInfoConfig<'c> {
     /// Features for selecting sub-artifacts.
     /// Primarily helpful in libraries extracting.
-    pub params: &'cfg HashMap<Cow<'static, str>, bool>,
+    pub params: &'c HashMap<Cow<'static, str>, bool>,
     /// Desired OS-es to acquire artifacts for.
     pub os_selector: OsSelector,
 }

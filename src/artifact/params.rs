@@ -6,54 +6,54 @@ use super::data::{JvmPath, Library};
 pub struct VersionManifestParams;
 
 #[derive(Debug, Clone, Copy)]
-pub struct VersionInfoParams<'a> {
-    pub id: &'a str,
+pub struct VersionInfoParams<'p> {
+    pub id: &'p str,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct ClientJarParams<'a> {
-    pub version: &'a str,
+pub struct ClientJarParams<'p> {
+    pub version: &'p str,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct ServerJarParams<'a> {
-    pub version: &'a str,
+pub struct ServerJarParams<'p> {
+    pub version: &'p str,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct JarLibraryParams<'a> {
-    pub lib: &'a Library<'a>,
+pub struct JarLibraryParams<'p> {
+    pub lib: &'p Library<'p>,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct NativesLibraryParams<'a> {
-    pub lib: &'a Library<'a>,
-    pub classifier: &'a str,
-    pub version: &'a str,
-    pub platform: &'a str,
+pub struct NativesLibraryParams<'p> {
+    pub lib: &'p Library<'p>,
+    pub classifier: &'p str,
+    pub version: &'p str,
+    pub platform: &'p str,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct NativeFileParams<'a> {
-    pub version: &'a str,
-    pub platform: &'a str,
-    pub path: &'a str,
+pub struct NativeFileParams<'p> {
+    pub version: &'p str,
+    pub platform: &'p str,
+    pub path: &'p str,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct LoggingConfigParams<'a> {
-    pub id: &'a str,
+pub struct LoggingConfigParams<'p> {
+    pub id: &'p str,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct AssetIndexParams<'a> {
-    pub id: &'a str,
+pub struct AssetIndexParams<'p> {
+    pub id: &'p str,
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct AssetParams<'a> {
-    pub index: &'a str,
-    pub name: &'a str,
+pub struct AssetParams<'p> {
+    pub index: &'p str,
+    pub name: &'p str,
     pub hash: Sha1Hash,
     pub layout: AssetLayout,
 }
@@ -68,15 +68,15 @@ pub struct AssetLayout {
 pub struct JvmManifestParams;
 
 #[derive(Debug, Clone, Copy)]
-pub struct JvmInfoParams<'a> {
-    pub platform: &'a str,
-    pub component: &'a str,
-    pub release: &'a str,
+pub struct JvmInfoParams<'p> {
+    pub platform: &'p str,
+    pub component: &'p str,
+    pub release: &'p str,
 }
 
 #[derive(Debug, Clone)]
-pub struct JvmFileParams<'a> {
-    pub path: JvmPath<'a>,
+pub struct JvmFileParams<'p> {
+    pub path: JvmPath<'p>,
     pub executable: bool,
     pub comression: Compression,
 }

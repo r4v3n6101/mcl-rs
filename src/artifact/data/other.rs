@@ -1,6 +1,6 @@
-use std::{borrow::Cow, io::Cursor};
+use std::io::Cursor;
 
-use zip::{ZipArchive, result::ZipResult};
+use zip::{ZipArchive, read::ZipFile, result::ZipResult};
 
 #[derive(Debug, Clone, Copy)]
 pub struct JustFile;
@@ -18,10 +18,12 @@ impl<'a> NativesLibrary<'a> {
         })
     }
 
-    pub fn entries(&'a self) -> impl Iterator<Item = ZipEntry<'a>> + 'a {
-        (0..self.archive.len()).map(|index| ZipEntry {
-            archive: &self.archive,
-            index,
+    /// # Panics
+    /// The iterator panics when it reaches a non-UTF-8 entry name.
+    pub fn entries(&self) -> impl Iterator<Item = ZipEntry<'_>> {
+        self.archive.file_names_raw().map(|raw| ZipEntry {
+            archive: self.archive.clone(),
+            name: str::from_utf8(raw).unwrap(),
         })
     }
 }
@@ -29,29 +31,17 @@ impl<'a> NativesLibrary<'a> {
 /// A reference to an entry within a ZIP archive.
 #[derive(Debug, Clone)]
 pub struct ZipEntry<'a> {
-    archive: &'a ZipArchive<Cursor<&'a [u8]>>,
-    index: usize,
+    archive: ZipArchive<Cursor<&'a [u8]>>,
+    name: &'a str,
 }
 
 impl<'a> ZipEntry<'a> {
     pub fn name(&self) -> &'a str {
-        self.archive
-            .name_for_index(self.index)
-            .expect("validated ZIP entry")
+        self.name
     }
 
-    pub fn index(&self) -> usize {
-        self.index
+    /// Opens this file with its own cursor, sharing the archive bytes and metadata.
+    pub fn reader(&mut self) -> ZipResult<ZipFile<'_, Cursor<&'a [u8]>>> {
+        self.archive.by_name(self.name)
     }
-
-    pub fn reader(&self) -> ZipArchive<Cursor<&'a [u8]>> {
-        ZipArchive::clone(self.archive)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct JvmPath<'a> {
-    pub platform: &'a str,
-    pub component: &'a str,
-    pub path: Cow<'a, str>,
 }

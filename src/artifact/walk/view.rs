@@ -1,34 +1,34 @@
-use std::{cell::OnceCell, marker::PhantomData};
+use std::cell::OnceCell;
 
-use typewit::{TypeEq, TypeFn};
+use typewit::TypeEq;
 
-use super::super::{Decode, DecodeError, FileParams, Source};
+use super::super::{Artifact, Decode, DecodeResult, FileSpec};
 
-pub struct View<'a, 'p, P: FileParams<'p>> {
-    pub params: &'a P,
-    pub source: &'a Source<'p>,
-    pub bytes: &'a [u8],
-    pub(super) body: OnceCell<Result<P::Body<'a>, DecodeError>>,
+pub struct View<'b, 'a, K: Artifact> {
+    pub spec: &'b FileSpec<'a, K>,
+    pub bytes: &'b [u8],
+    pub(super) body: OnceCell<DecodeResult<K::Output<'b>>>,
 }
 
-impl<'a, 'p: 'a, P: FileParams<'p>> View<'a, 'p, P> {
-    pub fn cast<Q: FileParams<'p>>(&self, eq: TypeEq<P, Q>) -> &View<'a, 'p, Q> {
-        eq.project::<AsView<'a, 'p>>().in_ref().to_right(self)
+impl<'b, 'a, K: Artifact> View<'b, 'a, K> {
+    #[inline]
+    pub fn try_as<Q: Artifact>(&self) -> Option<&View<'b, 'a, Q>> {
+        typewit::type_fn! {
+            struct AsView<'b, 'a: 'b>;
+            impl<T: Artifact> T => View<'b, 'a, T>
+        }
+
+        TypeEq::<K, Q>::with_any()
+            .map(|kwit| kwit.project::<AsView<'b, 'a>>().in_ref().to_right(self))
     }
 
-    pub fn artifact(&self) -> &Result<P::Body<'a>, DecodeError> {
-        self.body.get_or_init(|| P::Body::decode(self.bytes))
+    pub fn artifact(&self) -> &DecodeResult<K::Output<'b>> {
+        self.body.get_or_init(|| K::Output::decode(self.bytes))
     }
 
-    pub fn into_artifact(self) -> Result<P::Body<'a>, DecodeError> {
+    pub(super) fn into_artifact(self) -> DecodeResult<K::Output<'b>> {
         self.body
             .into_inner()
-            .unwrap_or_else(|| P::Body::decode(self.bytes))
+            .unwrap_or_else(|| K::Output::decode(self.bytes))
     }
-}
-
-struct AsView<'a, 'p>(PhantomData<&'a &'p ()>);
-
-impl<'a, 'p: 'a, P: FileParams<'p>> TypeFn<P> for AsView<'a, 'p> {
-    type Output = View<'a, 'p, P>;
 }
